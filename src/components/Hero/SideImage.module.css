@@ -1,23 +1,33 @@
 /* ─── side image (right column) ──────────────────────────────
    Mirrors .options on the left in Hero.module.css. The shadow layers are
-   separate elements sharing this exact positioning (applied via the same
-   .sideImageGroup class on all three, so they land on top of each other)
+   separate elements sharing the same .sideImageGroup centering inside
+   .sideImageViewport (so all three land on top of each other)
    rather than nested back layers inside the front's own group — they need
    to spin independently, which a transform-inheriting child couldn't do
    (see SideImage.jsx). No z-offset between them either — they sit at the
    same depth, distinguished only by the shadow's darker/blurred look and
    its own independent spin. */
-.sideImageGroup {
+/* fixed clip box: the 3D tumble's projected size swells at oblique angles */
+.sideImageViewport {
   position: absolute;
-  /* centered on the nearest positioned ancestor (Hero's .caseWrap) — if you
-     want it visible without a full overlap on the case, nudge left/top off
-     50% or add an x/y offset instead of removing this centering outright. */
+  /* centered at this point of Hero's .caseWrap; nudge left/top to move it */
   left: 135%;
   top: 35%;
+  transform: translate(-50%, -50%);
+  width: clamp(0px, -3136px + 313.64vw, 1380px); /* 1.15x .sideImage's own width clamp */
+  height: clamp(0px, -3545px + 354.55vw, 1560px); /* 1.3x — a bit more headroom vertically, since tilted/tumbling frames read taller than they are wide */
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1000;
+}
+
+.sideImageGroup {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   transform: translate(-50%, -50%) rotateZ(-4deg);
   transform-style: preserve-3d;
   pointer-events: none;
-  z-index: -1000;
   /* applied here on the group rather than on .sideImage below: .sideImage
      has backface-visibility: hidden on a continuously-rotating element,
      and filter + backface-visibility: hidden together is a real
@@ -74,7 +84,7 @@
      raised to also cover the 769px–1024px tablet band Hero/CaseDisc/
      LogoDisc/PlusMenu scale down for — this 1200px-wide decorative image
      has no comfortable room in that band either. */
-  .sideImageGroup {
+  .sideImageViewport {
     display: none;
   }
 }

@@ -41,6 +41,7 @@ const TITLEBAR_HEIGHT = 26; // matches .enlarged .titlebar's own fixed height in
 // elements directly.
 export default function Hero() {
     const caseWrapRef = useRef(null);
+    const sideImageRef = useRef(null);
 
     // .mp3/.img files launched from the + menu — one shared pool, kind-
     // tagged per file so FloatingFiles can render (and bounce) both
@@ -277,8 +278,9 @@ export default function Hero() {
                     // up an even smaller slice of a bigger total, which
                     // reads as act 1 finishing quickly and act 2 then taking
                     // its time, rather than the two feeling like one
-                    // continuous-speed motion.
-                    const ACT1_DURATION = 0.05;
+                    // continuous-speed motion. Act 1 went 0.05 -> 0.40:
+                    // the case's fly-away read as too snappy.
+                    const ACT1_DURATION = 0.40;
                     const ACT2_START = 0.0;
                     const ACT2_DURATION = 0.80;
                     const ACT2_END = ACT2_START + ACT2_DURATION;
@@ -324,7 +326,7 @@ export default function Hero() {
                             // resolves quickly relative to the page's own
                             // scroll distance.
                             end: () => '+=' + Math.round(window.innerHeight * 0.18),
-                            scrub: 0.3,
+                            scrub: 1, // was 0.3; more lag = softer, less snappy fly-away
                             invalidateOnRefresh: true,
                             // ties the disc's spin rate to how fast you're
                             // scrolling
@@ -391,7 +393,24 @@ export default function Hero() {
                     }
                 }
 
+                // case + side image fade from their receded 0.15 to fully
+                // gone over the last half-viewport of page scroll (or the last
+                // half of it, when the page is shorter than that). Read live
+                // each scroll (not a ScrollTrigger start computed once): posts
+                // load later and change the page height. On discEl, not
+                // caseWrap, so OptionsMenu (also inside caseWrap) stays visible.
+                const fadeEls = [discEl, sideImageRef.current].filter(Boolean);
+                const fadeAtBottom = () => {
+                    const doc = document.documentElement;
+                    const max = doc.scrollHeight - window.innerHeight;
+                    const span = Math.min(window.innerHeight, max) * 0.5;
+                    gsap.set(fadeEls, { opacity: span > 0 ? gsap.utils.clamp(0, 1, (max - window.scrollY) / span) : 1 });
+                };
+                window.addEventListener('scroll', fadeAtBottom, { passive: true });
+                fadeAtBottom();
+
                 return () => {
+                    window.removeEventListener('scroll', fadeAtBottom);
                     window.removeEventListener('mousemove', handleMouseMove);
                     if (tl) {
                         tl.scrollTrigger?.kill();
@@ -444,7 +463,7 @@ export default function Hero() {
                     <div className={styles.floatCase}>
                         <div className={styles.caseWrap} ref={caseWrapRef}>
                             <OptionsMenu logoRef={logoDiscRef} caseRef={caseDiscRef} />
-                            <SideImage />
+                            <SideImage ref={sideImageRef} />
                             <CaseDisc ref={caseDiscRef} />
                         </div>
                     </div>

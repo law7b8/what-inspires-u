@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
 import styles from './SideImage.module.css';
 
@@ -7,7 +7,7 @@ import styles from './SideImage.module.css';
 // timeline, its mouse-speed spin boosters, or anything else in Hero's own
 // effect, so it manages its own GSAP context and cleanup entirely
 // independently instead of living inside Hero's.
-export default function SideImage() {
+const SideImage = forwardRef(function SideImage(_props, ref) {
     const groupRef = useRef(null);
     const shadowRef = useRef(null);
     const shadow2Ref = useRef(null);
@@ -19,9 +19,8 @@ export default function SideImage() {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
         const ctx = gsap.context(() => {
-            gsap.set(groupRef.current, { transformPerspective: 900 });
-            gsap.set(shadowRef.current, { transformPerspective: 900 });
-            gsap.set(shadow2Ref.current, { transformPerspective: 900 });
+            // 3000, not the discs' 900: flatter tumble for a 1200px image; .sideImageViewport's clip keeps layout sane.
+            gsap.set([groupRef.current, shadowRef.current, shadow2Ref.current], { transformPerspective: 3000 });
 
             // the side image's own forever tumble — spins continuously from
             // mount, nothing else ever touches its rotation, so there's
@@ -73,15 +72,19 @@ export default function SideImage() {
                 style={{ '--side-image-brightness': 1.3 }} on this wrapper
                 div, or just edit the default in SideImage.module.css.
                 Decorative, so all three are aria-hidden. */}
-            <div className={`${styles.sideImageGroup} ${styles.sideImageShadow}`} ref={shadowRef} aria-hidden="true">
-                <img src="/skully.png" className={`${styles.sideImage} ${styles.sideImageShadowImg}`} alt="" />
-            </div>
-            <div className={`${styles.sideImageGroup} ${styles.sideImageShadow}`} ref={shadow2Ref} aria-hidden="true">
-                <img src="/skully.png" className={`${styles.sideImage} ${styles.sideImageShadowImg}`} alt="" />
-            </div>
-            <div className={styles.sideImageGroup} ref={groupRef} aria-hidden="true">
-                <img src="/skully.png" className={styles.sideImage} alt="" />
+            <div className={styles.sideImageViewport} ref={ref} aria-hidden="true">
+                <div className={`${styles.sideImageGroup} ${styles.sideImageShadow}`} ref={shadowRef}>
+                    <img src="/skully.png" className={`${styles.sideImage} ${styles.sideImageShadowImg}`} alt="" />
+                </div>
+                <div className={`${styles.sideImageGroup} ${styles.sideImageShadow}`} ref={shadow2Ref}>
+                    <img src="/skully.png" className={`${styles.sideImage} ${styles.sideImageShadowImg}`} alt="" />
+                </div>
+                <div className={styles.sideImageGroup} ref={groupRef}>
+                    <img src="/skully.png" className={styles.sideImage} alt="" />
+                </div>
             </div>
         </>
     );
-}
+});
+
+export default SideImage;
