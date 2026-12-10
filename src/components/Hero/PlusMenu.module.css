@@ -183,6 +183,10 @@
   border: none;
   cursor: pointer;
   overflow: visible;
+  /* .toggleImg measures against this button always — without it the image
+     switched to .menu at rest and back to this button whenever scale/:active
+     applied, so the icon jumped on click and dropped on close */
+  position: relative;
   /* clips the image to this square, whatever its own shape */
   transform-origin: top right;
   transition: transform 0.2s ease, scale 0.55s cubic-bezier(0.22, 1, 0.36, 1);
@@ -194,7 +198,7 @@
 
 .toggleImg {
   position: absolute;
-  top: 6%;
+  top: 10.6%; /* % of .toggle now (was 6% of .menu) — same resting spot */
   left: -2%;
   /* was a flat 110px — .toggle's own container correctly resizes via
      --toggle-size (68-125px across viewports), but this absolutely-
