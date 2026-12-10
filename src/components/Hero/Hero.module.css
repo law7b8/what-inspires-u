@@ -15,7 +15,9 @@
    .pinInner directly, so its right edge lines up with the image's right
    edge exactly and it sits straight down, directly underneath it. */
 .titleCardGroup {
-  position: absolute;
+  /* fixed, not absolute: the title card and + menu stay on screen while the
+     page scrolls (absolute scrolled them off the top on every screen size) */
+  position: fixed;
   /* fluid, not a fixed 32px + a mobile-only 12px override — scales
      continuously with viewport width instead of jumping at 768px. Anchored
      to 12px at a 360px-wide phone and 32px at 1440px+ (the desktop value
@@ -83,6 +85,8 @@
   right: 0;
   z-index: 1500;
   background: transparent;
+  /* plain text only — never block taps on the header links scrolling under it */
+  pointer-events: none;
   transition: opacity 0.3s ease;
 }
 
