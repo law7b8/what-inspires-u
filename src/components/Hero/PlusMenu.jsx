@@ -156,6 +156,8 @@ export default function PlusMenu({ onLaunchMp3, onLaunchImg }) {
     useEffect(() => {
         if (!open) return;
         const onKey = (e) => {
+            // inside a sheet (its fields, Post, Cancel) keys do their normal job; only Escape backs out
+            if (e.key !== 'Escape' && e.target.closest?.('[data-sheet], input, textarea, select')) return;
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 moveFocus(1);
@@ -182,6 +184,7 @@ export default function PlusMenu({ onLaunchMp3, onLaunchImg }) {
         if (!open) return;
         const el = rootRef.current;
         const onWheel = (e) => {
+            if (e.target.closest('[data-sheet]')) return; // let sheets scroll normally
             e.preventDefault();
             if (wheelLockRef.current) return;
             wheelLockRef.current = true;
@@ -252,7 +255,7 @@ export default function PlusMenu({ onLaunchMp3, onLaunchImg }) {
                                         option's name + its own × close button) — each form
                                         already has its own Cancel button wired to closeSheet,
                                         so nothing was actually lost by taking it out */}
-                                    <div className={styles.sheetBody}>
+                                    <div className={styles.sheetBody} data-lenis-prevent>
                                         {opt.id === 'post-img' && (
                                             <ImgForm className={styles.sheetForm} onLaunch={handleLaunchImg} onCancel={closeSheet} />
                                         )}
