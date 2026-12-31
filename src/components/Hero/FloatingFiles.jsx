@@ -10,23 +10,18 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const CLICK_MOVE_THRESHOLD = 6; // px of pointer travel before a press counts as a drag, not a tap
 const HOLD_SCALE = 1.18;
 const TOSS_MAX_SPEED = 900; // px/s — caps how hard a fast flick can throw one
-const TOSS_MIN_SPEED = 20;  // a near-zero-velocity release (picked up, set back down) still needs to drift off, not sit dead
-// friction — every tick, speed eases back toward the file's own resting
-// cruise speed (never all the way to 0; they're meant to drift forever,
-// just not to keep cruising at whatever speed a toss or a bounce left them
-// at). Exponential decay, so it's frame-rate independent and reads as a
-// natural, gradually-fading slowdown rather than a linear one — most
-// noticeable right after a hard toss (capped at TOSS_MAX_SPEED above),
-// which calms back down to a normal float within a second or two instead
-// of cruising fast indefinitely.
-const FRICTION = 1.6; // higher = settles to cruise speed faster
+// friction — every tick, speed eases down to 0, so a tossed file glides,
+// bounces and comes to rest where it lands (the board stays arranged for a
+// screenshot). Exponential decay, so it's frame-rate independent and reads
+// as a natural, gradually-fading slowdown rather than a linear one.
+const FRICTION = 1.6; // higher = comes to rest faster
 
 // The .mp3/.img files dropped into the hero (via DragToLaunch, in
 // ImgForm/Mp3Form) — one shared pool, kind-tagged per file
 // (f.kind: 'mp3' | 'img') so they coexist and bounce off the same edges in
 // the same space. Each one starts exactly where it was dropped
-// (file.origin, viewport coords) already cruising in a random direction,
-// then drifts around forever, bouncing off the screen's edges. One shared
+// (file.origin, viewport coords) and stays there until it's picked up and
+// moved or tossed (a toss bounces off the screen's edges). One shared
 // ticker steps every file; positions are written straight to element
 // transforms (never React state) so it stays smooth.
 //
@@ -66,22 +61,16 @@ export default function FloatingFiles({ files, onOpen }) {
             // tween running on el.firstChild, so it's safe to read now.
             const thumbWrap = el.firstChild?.firstChild;
             const inset = thumbWrap ? Math.max(0, (w - thumbWrap.offsetWidth) / 2) : 0;
-            const sim = { el, w, h, inset, vx: 0, vy: 0, cruise: rand(40, 75), held: false };
+            const sim = { el, w, h, inset, vx: 0, vy: 0, held: false };
 
             if (reduced) {
                 // no flying: just settle somewhere in the hero
                 sim.x = rand(0, Math.max(0, bounds.width - w));
                 sim.y = rand(0, Math.max(0, bounds.height - h));
             } else {
-                // starts exactly at the drop point, immediately cruising
-                // off in a random direction — no separate "shot" phase
-                // (there's no fixed launch spot to shoot from anymore now
-                // that DragToLaunch lets it get dropped anywhere)
+                // starts exactly at the drop point, at rest
                 sim.x = f.origin.x - bounds.left - w / 2;
                 sim.y = f.origin.y - bounds.top - h / 2;
-                const angle = rand(0, Math.PI * 2);
-                sim.vx = Math.cos(angle) * sim.cruise;
-                sim.vy = Math.sin(angle) * sim.cruise;
 
                 // pops in from small right where it was dropped
                 gsap.fromTo(el.firstChild, { scale: 0.35, opacity: 0.4 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(2)' });
@@ -110,19 +99,12 @@ export default function FloatingFiles({ files, onOpen }) {
                 // let go again
                 if (s.held) continue;
 
-                // friction — ease this tick's speed back toward the file's
-                // own resting cruise speed, direction untouched. A no-op
-                // once it's already cruising at that speed (the common
-                // case), so this only really does anything right after a
-                // bounce or a toss left it moving faster (or slower) than normal.
-                const speed = Math.hypot(s.vx, s.vy);
-                if (speed > 0.01) {
-                    const decay = Math.exp(-FRICTION * dt);
-                    const nextSpeed = s.cruise + (speed - s.cruise) * decay;
-                    const pull = nextSpeed / speed;
-                    s.vx *= pull;
-                    s.vy *= pull;
-                }
+                // friction — ease this tick's speed toward 0, direction
+                // untouched; snap to a full stop once it's imperceptible
+                const decay = Math.exp(-FRICTION * dt);
+                s.vx *= decay;
+                s.vy *= decay;
+                if (Math.hypot(s.vx, s.vy) < 2) { s.vx = 0; s.vy = 0; }
 
                 s.x += s.vx * dt;
                 s.y += s.vy * dt;
@@ -221,20 +203,14 @@ export default function FloatingFiles({ files, onOpen }) {
             const clampScale = speed > TOSS_MAX_SPEED ? TOSS_MAX_SPEED / speed : 1;
             sim.vx = drag.vx * clampScale;
             sim.vy = drag.vy * clampScale;
-            if (Math.hypot(sim.vx, sim.vy) < TOSS_MIN_SPEED) {
-                const angle = rand(0, Math.PI * 2);
-                sim.vx = Math.cos(angle) * sim.cruise;
-                sim.vy = Math.sin(angle) * sim.cruise;
-            }
         } else if (el) {
             onOpen?.(f, el.getBoundingClientRect());
         }
     };
 
-    // a cancelled pointer (e.g. an OS gesture stealing it) just drops it
-    // back into the crowd — never opens the file
+    // a cancelled pointer (e.g. an OS gesture stealing it) just sets it
+    // down where it is — never opens the file
     const onHoldCancel = (f) => () => {
-        const drag = drags.current.get(f.id);
         const sim = sims.current.get(f.id);
         const el = els.current.get(f.id);
         drags.current.delete(f.id);
@@ -246,11 +222,8 @@ export default function FloatingFiles({ files, onOpen }) {
             // the same left/right rocking on the way back down.
             gsap.to(el.firstChild, { scale: 1, rotation: 0, duration: 0.3, ease: 'power2.out' });
         }
-        if (drag?.moved) {
-            const angle = rand(0, Math.PI * 2);
-            sim.vx = Math.cos(angle) * sim.cruise;
-            sim.vy = Math.sin(angle) * sim.cruise;
-        }
+        sim.vx = 0;
+        sim.vy = 0;
     };
 
     return (
