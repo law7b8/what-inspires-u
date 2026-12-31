@@ -19,6 +19,7 @@ const restX = () => window.innerWidth * 0.15;
 const restY = () => window.innerHeight * 0.08;
 
 const MAX_FLOATING_FILES = 20;
+const BOARD_KEY = 'wiu-board';
 const MAX_OPEN_WINDOWS = 20;
 // how many diagonal steps the spawn-position cascade takes before looping
 // back to the first spot — separate from MAX_OPEN_WINDOWS so raising that
@@ -46,10 +47,30 @@ export default function Hero() {
     // .mp3/.img files launched from the + menu — one shared pool, kind-
     // tagged per file so FloatingFiles can render (and bounce) both
     // together, oldest dropped past the cap so the hero doesn't fill up.
-    // In-memory only — they don't survive a reload.
-    const [floatingFiles, setFloatingFiles] = useState([]);
+    // Saved to localStorage so the board survives a reload; each file's
+    // resting spot comes back from FloatingFiles via onRest as f.pos.
+    const [floatingFiles, setFloatingFiles] = useState(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(BOARD_KEY));
+            return Array.isArray(saved) ? saved : [];
+        } catch {
+            return [];
+        }
+    });
+    useEffect(() => {
+        // dropped local images are blob: links that die on reload — not saved (T6)
+        const keep = floatingFiles.filter((f) => !f.cover?.startsWith('blob:'));
+        try {
+            localStorage.setItem(BOARD_KEY, JSON.stringify(keep));
+        } catch {
+            // storage full or blocked (private mode): the board still works, it just won't persist
+        }
+    }, [floatingFiles]);
     const launchFile = (kind, payload, origin) => {
         setFloatingFiles((files) => [...files, { ...payload, kind, origin, id: crypto.randomUUID() }].slice(-MAX_FLOATING_FILES));
+    };
+    const saveFilePos = (id, x, y) => {
+        setFloatingFiles((files) => files.map((f) => (f.id === id ? { ...f, pos: { x, y } } : f)));
     };
     const launchMp3 = (track, origin) => launchFile('mp3', track, origin);
     const launchImg = (file, origin) => launchFile('img', file, origin);
@@ -458,7 +479,7 @@ export default function Hero() {
                     {/* .mp3/.img files shot in from the sheets — one shared
                         pool, floating and bouncing off the screen's edges
                         together. Clicking one opens its FileWindow below. */}
-                    <FloatingFiles files={floatingFiles} onOpen={openFileWindow} />
+                    <FloatingFiles files={floatingFiles} onOpen={openFileWindow} onRest={saveFilePos} />
 
                     <div className={styles.floatCase}>
                         <div className={styles.caseWrap} ref={caseWrapRef}>
