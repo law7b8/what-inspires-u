@@ -34,11 +34,24 @@ const FRICTION = 1.6; // higher = comes to rest faster
 // dragging it (a plain tap) and it opens instead — onOpen(f) is the host
 // (Hero) deciding what "open" means (a FileWindow); this component only
 // fires the file's own data upward.
-export default function FloatingFiles({ files, onOpen }) {
+//
+// onRest(id, x, y) fires once each time a file comes to a stop, in layer
+// coords (not viewport), so the host can save it and pass it back as f.pos.
+export default function FloatingFiles({ files, onOpen, onRest }) {
     const layerRef = useRef(null);
     const els = useRef(new Map());  // id -> element
     const sims = useRef(new Map()); // id -> simulation state
     const drags = useRef(new Map()); // id -> in-progress hold/drag state
+    // the ticker below is set up once, so it reads the latest onRest from here
+    const onRestRef = useRef(onRest);
+    onRestRef.current = onRest;
+
+    // a file was just put somewhere new: the ticker reports it once it
+    // stops; with reduced motion there's no ticker, so report right away
+    const markMoved = (id, sim) => {
+        if (reducedMotion()) onRestRef.current?.(id, sim.x, sim.y);
+        else sim.unsaved = true;
+    };
 
     // start a simulation for each newly added file, drop ones that are gone
     useLayoutEffect(() => {
@@ -63,16 +76,24 @@ export default function FloatingFiles({ files, onOpen }) {
             const inset = thumbWrap ? Math.max(0, (w - thumbWrap.offsetWidth) / 2) : 0;
             const sim = { el, w, h, inset, vx: 0, vy: 0, held: false };
 
-            if (reduced) {
+            if (f.pos) {
+                // restored from a saved board: back where it was left (the
+                // ticker's edge clamp pulls it in if the window is smaller now)
+                sim.x = f.pos.x;
+                sim.y = f.pos.y;
+            } else if (reduced) {
                 // no flying: just settle somewhere in the hero
                 sim.x = rand(0, Math.max(0, bounds.width - w));
                 sim.y = rand(0, Math.max(0, bounds.height - h));
+                markMoved(f.id, sim);
             } else {
                 // starts exactly at the drop point, at rest
                 sim.x = f.origin.x - bounds.left - w / 2;
                 sim.y = f.origin.y - bounds.top - h / 2;
-
-                // pops in from small right where it was dropped
+                sim.unsaved = true;
+            }
+            if (!reduced) {
+                // pops in from small right where it was dropped (or restored)
                 gsap.fromTo(el.firstChild, { scale: 0.35, opacity: 0.4 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(2)' });
             }
             el.style.opacity = '1';
@@ -93,7 +114,7 @@ export default function FloatingFiles({ files, onOpen }) {
             const W = layer.clientWidth;
             const H = layer.clientHeight;
 
-            for (const s of sims.current.values()) {
+            for (const [id, s] of sims.current) {
                 // held ones are being positioned directly by the pointer
                 // handlers below instead — the physics sit out until it's
                 // let go again
@@ -119,6 +140,11 @@ export default function FloatingFiles({ files, onOpen }) {
                 else if (s.y + s.h > H) { s.y = Math.max(0, H - s.h); s.vy = -Math.abs(s.vy); }
 
                 s.el.style.transform = `translate3d(${s.x}px, ${s.y}px, 0)`;
+
+                if (s.unsaved && s.vx === 0 && s.vy === 0) {
+                    s.unsaved = false;
+                    onRestRef.current?.(id, s.x, s.y);
+                }
             }
         };
 
@@ -203,6 +229,7 @@ export default function FloatingFiles({ files, onOpen }) {
             const clampScale = speed > TOSS_MAX_SPEED ? TOSS_MAX_SPEED / speed : 1;
             sim.vx = drag.vx * clampScale;
             sim.vy = drag.vy * clampScale;
+            markMoved(f.id, sim);
         } else if (el) {
             onOpen?.(f, el.getBoundingClientRect());
         }
@@ -224,6 +251,7 @@ export default function FloatingFiles({ files, onOpen }) {
         }
         sim.vx = 0;
         sim.vy = 0;
+        markMoved(f.id, sim);
     };
 
     return (
