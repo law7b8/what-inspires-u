@@ -9,6 +9,7 @@ import FloatingFiles from './FloatingFiles';
 import FileWindow from './FileWindow';
 import SideImage from './SideImage';
 import Footer from '../Footer/Footer';
+import { getPhoto, prunePhotos, putPhoto } from '../../utils/photoStore';
 import styles from './Hero.module.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -52,28 +53,53 @@ export default function Hero() {
     const [floatingFiles, setFloatingFiles] = useState(() => {
         try {
             const saved = JSON.parse(localStorage.getItem(BOARD_KEY));
-            return Array.isArray(saved) ? saved : [];
+            // a malformed entry would crash the hero on every load, so drop it
+            return Array.isArray(saved) ? saved.filter((f) => f?.id && f.origin) : [];
         } catch {
             return [];
         }
     });
     useEffect(() => {
-        // dropped local images are blob: links that die on reload — not saved (T6)
-        const keep = floatingFiles.filter((f) => !f.cover?.startsWith('blob:'));
+        // a dropped photo's cover is a blob: link that dies on reload; the
+        // photo itself is in photoStore and gets a fresh link below
+        const board = floatingFiles.map((f) => (f.local ? { ...f, cover: '' } : f));
         try {
-            localStorage.setItem(BOARD_KEY, JSON.stringify(keep));
+            localStorage.setItem(BOARD_KEY, JSON.stringify(board));
         } catch {
             // storage full or blocked (private mode): the board still works, it just won't persist
         }
     }, [floatingFiles]);
+    // once per load: delete stored photos whose file is no longer on the
+    // board (pushed out by the cap), then bring the rest back
+    useEffect(() => {
+        let cancelled = false;
+        const restore = async () => {
+            for (const { id } of floatingFiles.filter((f) => f.local)) {
+                const photo = await getPhoto(id);
+                if (cancelled) return;
+                if (!photo) continue;
+                const cover = URL.createObjectURL(photo);
+                setFloatingFiles((files) => files.map((f) => (f.id === id ? { ...f, cover } : f)));
+            }
+        };
+        prunePhotos(floatingFiles.map((f) => f.id))
+            .then(restore)
+            .catch((err) => console.warn('could not load saved photos', err));
+        return () => { cancelled = true; };
+    }, []);
     const launchFile = (kind, payload, origin) => {
-        setFloatingFiles((files) => [...files, { ...payload, kind, origin, id: crypto.randomUUID() }].slice(-MAX_FLOATING_FILES));
+        const id = crypto.randomUUID();
+        setFloatingFiles((files) => [...files, { ...payload, kind, origin, id }].slice(-MAX_FLOATING_FILES));
+        return id;
     };
     const saveFilePos = (id, x, y) => {
         setFloatingFiles((files) => files.map((f) => (f.id === id ? { ...f, pos: { x, y } } : f)));
     };
     const launchMp3 = (track, origin) => launchFile('mp3', track, origin);
-    const launchImg = (file, origin) => launchFile('img', file, origin);
+    const launchImg = ({ photo, ...file }, origin) => {
+        const id = launchFile('img', { ...file, local: Boolean(photo) }, origin);
+        if (photo) putPhoto(id, photo).catch((err) => console.warn('photo will not survive a reload', err));
+    };
 
     // windows opened by clicking a floating file — a snapshot of that
     // file's own data (not a live reference into floatingFiles, which can
