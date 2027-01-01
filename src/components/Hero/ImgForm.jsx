@@ -16,11 +16,13 @@ function imgFileName(name) {
 // and hold DragToLaunch's handle to drag that preview anywhere on the page
 // and drop it there — hands the drop point to the host via
 // onLaunch(file, dropPoint), the same shape post-mp3's Mp3Form uses, so
-// both land in one shared FloatingFiles layer. Entirely in-memory: a
-// dropped file becomes a local object URL (never uploaded anywhere), same
-// as mp3 files never touching a server.
+// both land in one shared FloatingFiles layer. A dropped file is shown
+// through a local object URL and handed over as `photo` so the host can
+// save it in this browser — never uploaded anywhere, same as mp3 files
+// never touching a server.
 export default function ImgForm({ className = '', onLaunch, onCancel }) {
     const objectUrlRef = useRef(null); // tracks the current blob: URL so it can be revoked when replaced
+    const photoRef = useRef(null); // the dropped file behind that URL, null for a pasted link
     const [cover, setCover] = useState('');
     const [urlInput, setUrlInput] = useState('');
     const [name, setName] = useState('');
@@ -46,6 +48,7 @@ export default function ImgForm({ className = '', onLaunch, onCancel }) {
         if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
         const url = URL.createObjectURL(file);
         objectUrlRef.current = url;
+        photoRef.current = file;
         setCover(url);
     };
 
@@ -63,6 +66,7 @@ export default function ImgForm({ className = '', onLaunch, onCancel }) {
             URL.revokeObjectURL(objectUrlRef.current);
             objectUrlRef.current = null;
         }
+        photoRef.current = null;
         setCover(urlInput.trim());
     };
 
@@ -72,10 +76,12 @@ export default function ImgForm({ className = '', onLaunch, onCancel }) {
         onLaunch({
             cover, fileName: imgFileName(name), context: context.trim(),
             imgWidth: naturalSize?.width, imgHeight: naturalSize?.height,
+            photo: photoRef.current,
         }, dropPoint);
         // ownership of the blob: URL (if any) passes to the floating file
         // that now renders it — don't revoke it out from under that <img>
         objectUrlRef.current = null;
+        photoRef.current = null;
         setCover('');
         setUrlInput('');
         setName('');
